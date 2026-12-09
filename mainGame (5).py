@@ -1,4 +1,4 @@
-import pygame, random
+import pygame, sys, random
 
 pygame.init()
 
@@ -11,6 +11,7 @@ WIDTH     = 50 * TILE_SIZE
 HEIGHT    = 30 * TILE_SIZE
 FPS = 60
 font = pygame.font.SysFont(None, 48)
+screen = pygame.display.set_mode((WIDTH, HEIGHT))
 
 PLAYER_WIDTH = 15
 PLAYER_HEIGHT = 15
@@ -27,7 +28,7 @@ NAVY_BLUE  = (0, 0, 128)
 BLACK      = (0, 0, 0)
 
 GOLD       = (255, 210, 40)
-SAND       = (227, 194, 138)
+SAND       = (255, 220, 183)
 LIGHT_GRAY = (176, 169, 158)
 GREEN      = (43, 84, 53)
 CORAL      = (214, 120, 155)
@@ -38,7 +39,7 @@ CORAL      = (214, 120, 155)
 class Player(pygame.sprite.Sprite):
 	def __init__(self, x, y):
 		super().__init__()
-		self.image = pygame.image.load("fish.jpg").convert_alpha()
+		self.image = pygame.image.load("shark.png").convert_alpha()
 		self.image = pygame.transform.scale(self.image, (TILE_SIZE, TILE_SIZE))
 		self.rect = self.image.get_rect(topleft=(x, y))
 		
@@ -80,7 +81,7 @@ class Player(pygame.sprite.Sprite):
 				print("Used Gas Tank! Current Lung Capacity:", self.air_capacity)
 				del self.inventory[index]
 	
-	def update(self, walls):
+	def update(self, walls, left_wall_sprites, right_wall_sprites, top_wall_sprites, bottom_wall_sprites):
 
 		keys = pygame.key.get_pressed()
 
@@ -97,16 +98,29 @@ class Player(pygame.sprite.Sprite):
 		# Undo horizontal movement if blocked
 		if pygame.sprite.spritecollide(self, walls, False):
 			self.rect.x = old_x
+			self.rect.y = old_y
 
 		#Vertical movement
 		if keys[pygame.K_UP]:
 			self.rect.y -= self.speed
 		if keys[pygame.K_DOWN]:
 			self.rect.y += self.speed
-
-		# Undo vertical movement if blocked
-		if pygame.sprite.spritecollide(self, walls, False):
-			self.rect.y = old_y
+			
+		if pygame.sprite.spritecollide(self, left_wall_sprites, False):
+			self.rect.x = old_x
+			self.rect.y = old_y - 2
+		
+		if pygame.sprite.spritecollide(self, right_wall_sprites, False):
+			self.rect.x = old_x
+			self.rect.y = old_y + 2
+			
+		if pygame.sprite.spritecollide(self, top_wall_sprites, False):
+			self.rect.x = old_x
+			self.rect.y = old_y + 2
+			
+		if pygame.sprite.spritecollide(self, bottom_wall_sprites, False):
+			self.rect.x = old_x
+			self.rect.y = old_y - 2
 		
 	def inventory(self, inventory):
 		# Checks if the inventory has been opened
@@ -135,6 +149,11 @@ class Player(pygame.sprite.Sprite):
 			pygame.draw.rect(screen, BLACK, background)
 			screen.blit(text, text_rect)
 			
+	def shoot(self, target_pos):
+		print("bang")
+		bullet = Harpoon(self.rect.centerx, self.rect.centery, target_pos)
+		all_sprites.add(bullet, layer = 801)
+		bullets.add(bullet)
 #=======================================================================
 #                           WALL CLASS
 #=======================================================================
@@ -409,6 +428,29 @@ class Radar(pygame.sprite.Sprite):
         self.rect = self.image.get_rect(topleft = (x,y))
 
 #=======================================================================
+#                           Enemy CLASS
+#=======================================================================
+
+class Enemy(pygame.sprite.Sprite):
+	def __init__(self, x, y):
+		super().__init__()
+		self.image = pygame.Surface((TILE_SIZE, TILE_SIZE))
+		self.image.fill(BLUE)
+		self.rect = self.image.get_rect(topleft = (x,y))
+		self.health = 1
+
+	def update(self, walls, left_wall_sprites, right_wall_sprites, top_wall_sprites, bottom_wall_sprites):
+		# Random movement
+		old_x, old_y = self.rect.topleft
+		if random.randint(0, 100) == 0:
+			self.rect.x += random.choice([-TILE_SIZE, TILE_SIZE, 0])
+			self.rect.y += random.choice([-TILE_SIZE, TILE_SIZE, 0])
+		if pygame.sprite.spritecollide(self, walls, False):
+			self.rect.x = old_x
+			self.rect.y = old_y
+		
+
+#=======================================================================
 #                           SHARK CLASS
 #=======================================================================
 
@@ -467,14 +509,34 @@ class StartPoint(pygame.sprite.Sprite):
         self.rect = self.image.get_rect(topleft=(x, y))
         
 #=======================================================================
+#                          HARPOON CLASSE
+#=======================================================================
+
+class Harpoon(pygame.sprite.Sprite):
+    def __init__(self, x, y, target_pos):
+        super().__init__()
+        self.image = pygame.Surface((TILE_SIZE, TILE_SIZE))
+        self.image.fill(WHITE)
+        self.rect = self.image.get_rect(center=(x, y))
+        # Calculate velocity towards target
+        dx, dy = target_pos[0] - x, target_pos[1] - y
+        dist = max(1, (dx**2 + dy**2) ** 0.5)
+        self.vx, self.vy = dx / dist * 8, dy / dist * 8
+
+    def update(self):
+        self.rect.x += self.vx
+        self.rect.y += self.vy
+        # Remove if off screen
+        if not screen.get_rect().colliderect(self.rect):
+            self.kill()
+        print(self.rect.x, self.rect.y)
+#=======================================================================
 #                        LOADING THE GAME
 #=======================================================================
 
+bullets = pygame.sprite.Group()
+all_sprites = pygame.sprite.LayeredUpdates()
 def load_game(game):
-	tab = "\t"
-	delete = ""
-	
-	all_sprites = pygame.sprite.Group()
 	wall_sprites = pygame.sprite.Group()
 	rocks_sprites = pygame.sprite.Group()
 	left_wall_sprites = pygame.sprite.Group()
@@ -501,11 +563,14 @@ def load_game(game):
 	propeller_sprites = pygame.sprite.Group()
 	radar_sprites = pygame.sprite.Group()
 	
+	enemy_sprites = pygame.sprite.Group()
 	shark_sprites = pygame.sprite.Group()
 	squid_sprites = pygame.sprite.Group()
 	boss_one_sprites = pygame.sprite.Group()
 	boss_two_sprites = pygame.sprite.Group()
-
+	
+	
+	
 	player = None
 	wall = None
 	start_point = None
@@ -534,6 +599,7 @@ def load_game(game):
 	propeller = None
 	radar = None
 	
+	enemy = None
 	shark = None
 	squid = None
 	boss_one = None
@@ -548,9 +614,7 @@ def load_game(game):
 				y = row_index * TILE_SIZE
 				
 				# The structural aspects of the game
-				if char == tab:
-					tab = ""
-				elif char == "1":
+				if char == "1":
 					wall = Wall(x,y)
 					all_sprites.add(wall)
 					wall_sprites.add(wall)
@@ -558,7 +622,10 @@ def load_game(game):
 					start_point = StartPoint(x,y)
 					player = Player(x,y)
 					all_sprites.add(start_point)
-					all_sprites.add(player)
+					all_sprites.add(player, layer = 800)
+					land = Land(x, y)
+					all_sprites.add(land)
+					land_sprites.add(land)
 				elif char == "S":
 					rocks = Rocks(x, y)
 					all_sprites.add(rocks)
@@ -653,6 +720,14 @@ def load_game(game):
 					radar_sprites.add(radar)
 
 				#These are the enemies/antagonists in the game
+				elif char == "3":
+					enemy = Enemy(x,y)
+					all_sprites.add(enemy)
+					enemy_sprites.add(enemy)
+					all_sprites.add(enemy, layer = 800)
+					land = Land(x, y)
+					all_sprites.add(land)
+					land_sprites.add(land)
 				elif char == "I":
 					shark = Shark(x, y)
 					all_sprites.add(shark)
@@ -669,8 +744,9 @@ def load_game(game):
 					boss_two = BossTwo(x, y)
 					all_sprites.add(boss_two)
 					boss_two_sprites.add(boss_two)
+			
 
-	return all_sprites, wall_sprites, player, rocks, left_wall, right_wall, top_wall, bottom_wall, store_wall, land, lava, sand_dollar, bone, coral, kelp, water, helpful_npc, treasure_sprites, key, gas_tank, wetsuit, fins, sub_hull, propeller, radar, shark, squid, boss_one, boss_two
+	return all_sprites, wall_sprites, player, rocks, left_wall, right_wall, top_wall, bottom_wall, store_wall, land, lava, sand_dollar, bone, coral, kelp, water, helpful_npc, treasure_sprites, key, gas_tank, wetsuit, fins, sub_hull, propeller, radar, enemy, shark, squid, boss_one, boss_two, bullets
 	pass
 
 #=======================================================================
@@ -684,27 +760,25 @@ def main():
 	pygame.display.set_caption("Ocean Game")
 
 	clock = pygame.time.Clock()
-	zone = "1"
+	zone = "4"
 	
-	# Here are the collectables that allow the player to either advance 
-	# to the next level or attain items to advance to the next level
 	key = 0
 	npc = pygame.Rect(200, 150, 30, 30)
 	
-	dialog_active = False
-	dialog_index = 0
-	dialog_lines = [
-			"NPC: Hello traveler!",
-			"Player: Hi there!",
-			"NPC: Take this potion for your journey.",
-			"Player: Thanks!"
-		]
+#	dialog_active = False
+#	dialog_index = 0
+#	dialog_lines = [
+#			"NPC: Hello traveler!",
+#			"Player: Hi there!",
+#			"NPC: Take this potion for your journey.",
+#			"Player: Thanks!"
+#		]
 #-----------------------------------------------------------------------
 # Loading the first level of the game in and creating the display where 
 # 					the game will actually appear.
 #-----------------------------------------------------------------------
 
-	all_sprites, wall_sprites, player, rocks, left_wall, right_wall, top_wall, bottom_wall, store_wall, land, lava, sand_dollar, bone, coral, kelp, water, helpful_npc, treasure_sprites, key, gas_tank, wetsuit, fins, sub_hull, propeller, radar, shark, squid, boss_one, boss_two = load_game("map4.txt")
+	all_sprites, wall_sprites, player, rocks, left_wall, right_wall, top_wall, bottom_wall, store_wall, land, lava, sand_dollar, bone, coral, kelp, water, helpful_npc, treasure_sprites, key, gas_tank, wetsuit, fins, sub_hull, propeller, radar, enemy, shark, squid, boss_one, boss_two, bullets = load_game("map" + zone + ".txt")
 	
 	running = True
 	game_won = False
@@ -714,11 +788,18 @@ def main():
 	
 	while running:
 		
+		player.update(wall_sprites, wall_sprites, wall_sprites, wall_sprites, wall_sprites)
+		enemy.update(wall_sprites, wall_sprites, wall_sprites, wall_sprites, wall_sprites)
+		bullets.update()
+		     
 		for event in pygame.event.get():
-			#player.update(wall_sprites)
-			#Allows the player to leave the game
 			if event.type == pygame.QUIT:
 				running = False
+			if event.type == pygame.MOUSEBUTTONDOWN:
+				player.shoot(pygame.mouse.get_pos())
+				print("shoot")
+			if event.type == pygame.KEYDOWN and event.key == pygame.K_SPACE:
+				player.shoot(pygame.mouse.get_pos())
 			if event.type == pygame.KEYDOWN:
 				if event.key == pygame.K_r and game_won:
 					player.rect.topleft = start_point.rect.topleft
@@ -771,46 +852,134 @@ def main():
 		if dialog_active and player.dialog_index < len(dialog_lines):
 			text = font.render(dialog_lines[dialog_index], True, BLACK)
 			screen.blit(text, (50, 280))
+		
+#=======================================================================
+# 	This code below shoots and causes a collision for the harpoons
+#=======================================================================
+			
 
 			if not game_won:
-				if (pygame.sprite.collide_rect(player, right_wall) or pygame.sprite.collide_rect(player, bottom_wall)) and zone == "1":
+#If player in Zone 1
+				if (pygame.sprite.collide_rect(player, right_wall) and zone == "1"):
 					screen.blit
 					zone = "2"
 					all_sprites, wall_sprites, player, rocks, left_wall, right_wall, top_wall, bottom_wall, store_wall, land, lava, sand_dollar, bone, coral, kelp, water, helpful_npc, treasure, key, gas_tank, wetsuit, fins, sub_hull, propeller, radar, shark, squid, boss_one, boss_two = load_maze("level" + zone + ".txt")
-				elif (pygame.sprite.collide_rect(player, right_wall) or pygame.sprite.collide_rect(player, bottom_wall)) and zone == "2": 
-					screen.blit
-					zone = "3"
-					all_sprites, wall_sprites, player, rocks, left_wall, right_wall, top_wall, bottom_wall, store_wall, land, lava, sand_dollar, bone, coral, kelp, water, helpful_npc, treasure, key, gas_tank, wetsuit, fins, sub_hull, propeller, radar, shark, squid, boss_one, boss_two = load_maze("level" + zone + ".txt")
-				elif (pygame.sprite.collide_rect(player, right_wall) or pygame.sprite.collide_rect(player, bottom_wall)) and zone == "3":
+				elif (pygame.sprite.collide_rect(player, bottom_wall) and zone == "1"): 
 					screen.blit
 					zone = "4"
 					all_sprites, wall_sprites, player, rocks, left_wall, right_wall, top_wall, bottom_wall, store_wall, land, lava, sand_dollar, bone, coral, kelp, water, helpful_npc, treasure, key, gas_tank, wetsuit, fins, sub_hull, propeller, radar, shark, squid, boss_one, boss_two = load_maze("level" + zone + ".txt")
-				elif (pygame.sprite.collide_rect(player, right_wall) or pygame.sprite.collide_rect(player, bottom_wall)) and zone == "4": 
+				
+#If player in Zone 2
+				if (pygame.sprite.collide_rect(player, left_wall) and zone == "2"):
+					screen.blit
+					zone = "1"
+					all_sprites, wall_sprites, player, rocks, left_wall, right_wall, top_wall, bottom_wall, store_wall, land, lava, sand_dollar, bone, coral, kelp, water, helpful_npc, treasure, key, gas_tank, wetsuit, fins, sub_hull, propeller, radar, shark, squid, boss_one, boss_two = load_maze("level" + zone + ".txt")
+				elif (pygame.sprite.collide_rect(player, right_wall) and zone == "2"): 
+					screen.blit
+					zone = "3"
+					all_sprites, wall_sprites, player, rocks, left_wall, right_wall, top_wall, bottom_wall, store_wall, land, lava, sand_dollar, bone, coral, kelp, water, helpful_npc, treasure, key, gas_tank, wetsuit, fins, sub_hull, propeller, radar, shark, squid, boss_one, boss_two = load_maze("level" + zone + ".txt")
+				elif (pygame.sprite.collide_rect(player, bottom_wall) and zone == "2"):
 					screen.blit
 					zone = "5"
 					all_sprites, wall_sprites, player, rocks, left_wall, right_wall, top_wall, bottom_wall, store_wall, land, lava, sand_dollar, bone, coral, kelp, water, helpful_npc, treasure, key, gas_tank, wetsuit, fins, sub_hull, propeller, radar, shark, squid, boss_one, boss_two = load_maze("level" + zone + ".txt")
-				elif (pygame.sprite.collide_rect(player, right_wall) or pygame.sprite.collide_rect(player, bottom_wall)) and zone == "5": 
+
+#If player in Zone 3
+				if (pygame.sprite.collide_rect(player, left_wall) and zone == "3"):
+					screen.blit
+					zone = "2"
+					all_sprites, wall_sprites, player, rocks, left_wall, right_wall, top_wall, bottom_wall, store_wall, land, lava, sand_dollar, bone, coral, kelp, water, helpful_npc, treasure, key, gas_tank, wetsuit, fins, sub_hull, propeller, radar, shark, squid, boss_one, boss_two = load_maze("level" + zone + ".txt")
+				elif (pygame.sprite.collide_rect(player, bottom_wall) and zone == "3"): 
 					screen.blit
 					zone = "6"
 					all_sprites, wall_sprites, player, rocks, left_wall, right_wall, top_wall, bottom_wall, store_wall, land, lava, sand_dollar, bone, coral, kelp, water, helpful_npc, treasure, key, gas_tank, wetsuit, fins, sub_hull, propeller, radar, shark, squid, boss_one, boss_two = load_maze("level" + zone + ".txt")
-				elif (pygame.sprite.collide_rect(player, right_wall) or pygame.sprite.collide_rect(player, bottom_wall)) and zone == "6": 
+
+#If player in Zone 4
+				if (pygame.sprite.collide_rect(player, top_wall) and zone == "4"):
+					screen.blit
+					zone = "1"
+					all_sprites, wall_sprites, player, rocks, left_wall, right_wall, top_wall, bottom_wall, store_wall, land, lava, sand_dollar, bone, coral, kelp, water, helpful_npc, treasure, key, gas_tank, wetsuit, fins, sub_hull, propeller, radar, shark, squid, boss_one, boss_two = load_maze("level" + zone + ".txt")
+				elif (pygame.sprite.collide_rect(player, right_wall) and zone == "4"): 
+					screen.blit
+					zone = "5"
+					all_sprites, wall_sprites, player, rocks, left_wall, right_wall, top_wall, bottom_wall, store_wall, land, lava, sand_dollar, bone, coral, kelp, water, helpful_npc, treasure, key, gas_tank, wetsuit, fins, sub_hull, propeller, radar, shark, squid, boss_one, boss_two = load_maze("level" + zone + ".txt")
+				elif (pygame.sprite.collide_rect(player, bottom_wall) and zone == "4"):
 					screen.blit
 					zone = "7"
 					all_sprites, wall_sprites, player, rocks, left_wall, right_wall, top_wall, bottom_wall, store_wall, land, lava, sand_dollar, bone, coral, kelp, water, helpful_npc, treasure, key, gas_tank, wetsuit, fins, sub_hull, propeller, radar, shark, squid, boss_one, boss_two = load_maze("level" + zone + ".txt")
-				elif (pygame.sprite.collide_rect(player, right_wall) or pygame.sprite.collide_rect(player, bottom_wall)) and zone == "7": 
+				
+#If player in Zone 5
+				if (pygame.sprite.collide_rect(player, top_wall) and zone == "5"):
+					screen.blit
+					zone = "2"
+					all_sprites, wall_sprites, player, rocks, left_wall, right_wall, top_wall, bottom_wall, store_wall, land, lava, sand_dollar, bone, coral, kelp, water, helpful_npc, treasure, key, gas_tank, wetsuit, fins, sub_hull, propeller, radar, shark, squid, boss_one, boss_two = load_maze("level" + zone + ".txt")
+				elif (pygame.sprite.collide_rect(player, right_wall) and zone == "5"): 
+					screen.blit
+					zone = "6"
+					all_sprites, wall_sprites, player, rocks, left_wall, right_wall, top_wall, bottom_wall, store_wall, land, lava, sand_dollar, bone, coral, kelp, water, helpful_npc, treasure, key, gas_tank, wetsuit, fins, sub_hull, propeller, radar, shark, squid, boss_one, boss_two = load_maze("level" + zone + ".txt")
+				elif (pygame.sprite.collide_rect(player, bottom_wall) and zone == "5"):
 					screen.blit
 					zone = "8"
 					all_sprites, wall_sprites, player, rocks, left_wall, right_wall, top_wall, bottom_wall, store_wall, land, lava, sand_dollar, bone, coral, kelp, water, helpful_npc, treasure, key, gas_tank, wetsuit, fins, sub_hull, propeller, radar, shark, squid, boss_one, boss_two = load_maze("level" + zone + ".txt")
-				elif (pygame.sprite.collide_rect(player, right_wall) or pygame.sprite.collide_rect(player, bottom_wall)) and zone == "8": 
+				elif (pygame.sprite.collide_rect(player, left_wall) and zone == "5"):
+					screen.blit
+					zone = "4"
+					all_sprites, wall_sprites, player, rocks, left_wall, right_wall, top_wall, bottom_wall, store_wall, land, lava, sand_dollar, bone, coral, kelp, water, helpful_npc, treasure, key, gas_tank, wetsuit, fins, sub_hull, propeller, radar, shark, squid, boss_one, boss_two = load_maze("level" + zone + ".txt")
+
+#If player in Zone 6
+				if (pygame.sprite.collide_rect(player, top_wall) and zone == "6"):
+					screen.blit
+					zone = "3"
+					all_sprites, wall_sprites, player, rocks, left_wall, right_wall, top_wall, bottom_wall, store_wall, land, lava, sand_dollar, bone, coral, kelp, water, helpful_npc, treasure, key, gas_tank, wetsuit, fins, sub_hull, propeller, radar, shark, squid, boss_one, boss_two = load_maze("level" + zone + ".txt")
+				elif (pygame.sprite.collide_rect(player, left_wall) and zone == "6"): 
+					screen.blit
+					zone = "5"
+					all_sprites, wall_sprites, player, rocks, left_wall, right_wall, top_wall, bottom_wall, store_wall, land, lava, sand_dollar, bone, coral, kelp, water, helpful_npc, treasure, key, gas_tank, wetsuit, fins, sub_hull, propeller, radar, shark, squid, boss_one, boss_two = load_maze("level" + zone + ".txt")
+				elif (pygame.sprite.collide_rect(player, bottom_wall) and zone == "6"):
 					screen.blit
 					zone = "9"
 					all_sprites, wall_sprites, player, rocks, left_wall, right_wall, top_wall, bottom_wall, store_wall, land, lava, sand_dollar, bone, coral, kelp, water, helpful_npc, treasure, key, gas_tank, wetsuit, fins, sub_hull, propeller, radar, shark, squid, boss_one, boss_two = load_maze("level" + zone + ".txt")
-				elif (pygame.sprite.collide_rect(player, right_wall) or pygame.sprite.collide_rect(player, bottom_wall)) and zone == "9": 
+
+#If player in Zone 7
+				if (pygame.sprite.collide_rect(player, right_wall) and zone == "7"):
+					screen.blit
+					zone = "8"
+					all_sprites, wall_sprites, player, rocks, left_wall, right_wall, top_wall, bottom_wall, store_wall, land, lava, sand_dollar, bone, coral, kelp, water, helpful_npc, treasure, key, gas_tank, wetsuit, fins, sub_hull, propeller, radar, shark, squid, boss_one, boss_two = load_maze("level" + zone + ".txt")
+				elif (pygame.sprite.collide_rect(player, top_wall) and zone == "7"): 
+					screen.blit
+					zone = "4"
+					all_sprites, wall_sprites, player, rocks, left_wall, right_wall, top_wall, bottom_wall, store_wall, land, lava, sand_dollar, bone, coral, kelp, water, helpful_npc, treasure, key, gas_tank, wetsuit, fins, sub_hull, propeller, radar, shark, squid, boss_one, boss_two = load_maze("level" + zone + ".txt")
+				
+#If player in Zone 8
+				if (pygame.sprite.collide_rect(player, left_wall) and zone == "8"):
+					screen.blit
+					zone = "7"
+					all_sprites, wall_sprites, player, rocks, left_wall, right_wall, top_wall, bottom_wall, store_wall, land, lava, sand_dollar, bone, coral, kelp, water, helpful_npc, treasure, key, gas_tank, wetsuit, fins, sub_hull, propeller, radar, shark, squid, boss_one, boss_two = load_maze("level" + zone + ".txt")
+				elif (pygame.sprite.collide_rect(player, right_wall) and zone == "8"): 
+					screen.blit
+					zone = "9"
+					all_sprites, wall_sprites, player, rocks, left_wall, right_wall, top_wall, bottom_wall, store_wall, land, lava, sand_dollar, bone, coral, kelp, water, helpful_npc, treasure, key, gas_tank, wetsuit, fins, sub_hull, propeller, radar, shark, squid, boss_one, boss_two = load_maze("level" + zone + ".txt")
+				elif (pygame.sprite.collide_rect(player, top_wall) and zone == "8"):
+					screen.blit
+					zone = "5"
+					all_sprites, wall_sprites, player, rocks, left_wall, right_wall, top_wall, bottom_wall, store_wall, land, lava, sand_dollar, bone, coral, kelp, water, helpful_npc, treasure, key, gas_tank, wetsuit, fins, sub_hull, propeller, radar, shark, squid, boss_one, boss_two = load_maze("level" + zone + ".txt")
+
+#If player in Zone 9
+				if (pygame.sprite.collide_rect(player, left_wall) and zone == "9"):
+					screen.blit
+					zone = "8"
+					all_sprites, wall_sprites, player, rocks, left_wall, right_wall, top_wall, bottom_wall, store_wall, land, lava, sand_dollar, bone, coral, kelp, water, helpful_npc, treasure, key, gas_tank, wetsuit, fins, sub_hull, propeller, radar, shark, squid, boss_one, boss_two = load_maze("level" + zone + ".txt")
+				elif (pygame.sprite.collide_rect(player, top_wall) and zone == "9"): 
+					screen.blit
+					zone = "6"
+					all_sprites, wall_sprites, player, rocks, left_wall, right_wall, top_wall, bottom_wall, store_wall, land, lava, sand_dollar, bone, coral, kelp, water, helpful_npc, treasure, key, gas_tank, wetsuit, fins, sub_hull, propeller, radar, shark, squid, boss_one, boss_two = load_maze("level" + zone + ".txt")
+				elif (pygame.sprite.collide_rect(player, right_wall) or pygame.sprite.collide_rect(player, bottom_wall)) and zone == "9" and key == 3: 
 					screen.blit
 					
 					#Setting the level to 3 and loading in the last level of the game
-					zone = "10"
-					all_sprites, wall_sprites, player, rocks, left_wall, right_wall, top_wall, bottom_wall, store_wall, land, lava, sand_dollar, bone, coral, kelp, water, helpful_npc, treasure, key, gas_tank, wetsuit, fins, sub_hull, propeller, radar, shark, squid, boss_one, boss_two = load_maze("level" + zone + ".txt")
+					game_won = True
+					print(game_won)
+					#zone = "10"
+					a#ll_sprites, wall_sprites, player, rocks, left_wall, right_wall, top_wall, bottom_wall, store_wall, land, lava, sand_dollar, bone, coral, kelp, water, helpful_npc, treasure, key, gas_tank, wetsuit, fins, sub_hull, propeller, radar, shark, squid, boss_one, boss_two = load_maze("level" + zone + ".txt")
 
 					#Indicates the start of the last level
 					text = font.render("LEVEL 2", True, GOLD)
@@ -819,80 +988,106 @@ def main():
 					background = text_rect.inflate(30, 20)
 					pygame.draw.rect(screen, BLACK, background)
 					screen.blit(text, text_rect)
-				elif (pygame.sprite.collide_rect(player, right_wall) or pygame.sprite.collide_rect(player, bottom_wall)) and zone == "10": 
-					screen.blit
-					zone = "11"
-					all_sprites, wall_sprites, player, rocks, left_wall, right_wall, top_wall, bottom_wall, store_wall, land, lava, sand_dollar, bone, coral, kelp, water, helpful_npc, treasure, key, gas_tank, wetsuit, fins, sub_hull, propeller, radar, shark, squid, boss_one, boss_two = load_maze("level" + zone + ".txt")
-				elif (pygame.sprite.collide_rect(player, right_wall) or pygame.sprite.collide_rect(player, bottom_wall)) and zone == "11":
-					screen.blit
-					zone = "12"
-					all_sprites, wall_sprites, player, rocks, left_wall, right_wall, top_wall, bottom_wall, store_wall, land, lava, sand_dollar, bone, coral, kelp, water, helpful_npc, treasure, key, gas_tank, wetsuit, fins, sub_hull, propeller, radar, shark, squid, boss_one, boss_two = load_maze("level" + zone + ".txt")
-				elif (pygame.sprite.collide_rect(player, right_wall) or pygame.sprite.collide_rect(player, bottom_wall)) and zone == "12":
-					screen.blit
-					zone = "13"
-					all_sprites, wall_sprites, player, rocks, left_wall, right_wall, top_wall, bottom_wall, store_wall, land, lava, sand_dollar, bone, coral, kelp, water, helpful_npc, treasure, key, gas_tank, wetsuit, fins, sub_hull, propeller, radar, shark, squid, boss_one, boss_two = load_maze("level" + zone + ".txt")
-				elif (pygame.sprite.collide_rect(player, right_wall) or pygame.sprite.collide_rect(player, bottom_wall)) and zone == "13": 
-					screen.blit
-					zone = "14"
-					all_sprites, wall_sprites, player, rocks, left_wall, right_wall, top_wall, bottom_wall, store_wall, land, lava, sand_dollar, bone, coral, kelp, water, helpful_npc, treasure, key, gas_tank, wetsuit, fins, sub_hull, propeller, radar, shark, squid, boss_one, boss_two = load_maze("level" + zone + ".txt")
-				elif (pygame.sprite.collide_rect(player, right_wall) or pygame.sprite.collide_rect(player, bottom_wall)) and zone == "14": 
-					screen.blit
-					zone = "15"
-					all_sprites, wall_sprites, player, rocks, left_wall, right_wall, top_wall, bottom_wall, store_wall, land, lava, sand_dollar, bone, coral, kelp, water, helpful_npc, treasure, key, gas_tank, wetsuit, fins, sub_hull, propeller, radar, shark, squid, boss_one, boss_two = load_maze("level" + zone + ".txt")
-				elif (pygame.sprite.collide_rect(player, right_wall) or pygame.sprite.collide_rect(player, bottom_wall)) and zone == "15": 
-					screen.blit
-					zone = "16"
-					all_sprites, wall_sprites, player, rocks, left_wall, right_wall, top_wall, bottom_wall, store_wall, land, lava, sand_dollar, bone, coral, kelp, water, helpful_npc, treasure, key, gas_tank, wetsuit, fins, sub_hull, propeller, radar, shark, squid, boss_one, boss_two = load_maze("level" + zone + ".txt")
-				elif (pygame.sprite.collide_rect(player, right_wall) or pygame.sprite.collide_rect(player, bottom_wall)) and zone == "16":
-					screen.blit
-					zone = "17"
-					all_sprites, wall_sprites, player, rocks, left_wall, right_wall, top_wall, bottom_wall, store_wall, land, lava, sand_dollar, bone, coral, kelp, water, helpful_npc, treasure, key, gas_tank, wetsuit, fins, sub_hull, propeller, radar, shark, squid, boss_one, boss_two = load_maze("level" + zone + ".txt")
-				elif (pygame.sprite.collide_rect(player, right_wall) or pygame.sprite.collide_rect(player, bottom_wall)) and zone == "17": 
-					screen.blit
-				elif (pygame.sprite.collide_rect(player, right_wall) or pygame.sprite.collide_rect(player, bottom_wall)) and zone == "18":
-					screen.blit
-					
-					#Setting the level to 3 and loading in the last level of the game
-					zone = "19"
-					all_sprites, wall_sprites, player, rocks, left_wall, right_wall, top_wall, bottom_wall, store_wall, land, lava, sand_dollar, bone, coral, kelp, water, helpful_npc, treasure, key, gas_tank, wetsuit, fins, sub_hull, propeller, radar, shark, squid, boss_one, boss_two = load_maze("level" + zone + ".txt")
-
-					#Indicates the start of the last level
-					text = font.render("LEVEL 3", True, GOLD)
-					text_rect = text.get_rect(center = (WIDTH // 2, HEIGHT // 2))
-
-					background = text_rect.inflate(30, 20)
-					pygame.draw.rect(screen, BLACK, background)
-					screen.blit(text, text_rect)
-				elif (pygame.sprite.collide_rect(player, right_wall) or pygame.sprite.collide_rect(player, bottom_wall)) and zone == "19":
-					screen.blit
-					zone = "20"
-					all_sprites, wall_sprites, player, rocks, left_wall, right_wall, top_wall, bottom_wall, store_wall, land, lava, sand_dollar, bone, coral, kelp, water, helpful_npc, treasure, key, gas_tank, wetsuit, fins, sub_hull, propeller, radar, shark, squid, boss_one, boss_two = load_maze("level" + zone + ".txt")
-				elif (pygame.sprite.collide_rect(player, right_wall) or pygame.sprite.collide_rect(player, bottom_wall)) and zone == "20":
-					screen.blit
-					zone = "21"
-					all_sprites, wall_sprites, player, rocks, left_wall, right_wall, top_wall, bottom_wall, store_wall, land, lava, sand_dollar, bone, coral, kelp, water, helpful_npc, treasure, key, gas_tank, wetsuit, fins, sub_hull, propeller, radar, shark, squid, boss_one, boss_two = load_maze("level" + zone + ".txt")
-				elif (pygame.sprite.collide_rect(player, right_wall) or pygame.sprite.collide_rect(player, bottom_wall)) and zone == "21": 
-					screen.blit
-					zone = "22"
-					all_sprites, wall_sprites, player, rocks, left_wall, right_wall, top_wall, bottom_wall, store_wall, land, lava, sand_dollar, bone, coral, kelp, water, helpful_npc, treasure, key, gas_tank, wetsuit, fins, sub_hull, propeller, radar, shark, squid, boss_one, boss_two = load_maze("level" + zone + ".txt")
-				elif (pygame.sprite.collide_rect(player, right_wall) or pygame.sprite.collide_rect(player, bottom_wall)) and zone == "22":
-					screen.blit
-					zone = "23"
-					all_sprites, wall_sprites, player, rocks, left_wall, right_wall, top_wall, bottom_wall, store_wall, land, lava, sand_dollar, bone, coral, kelp, water, helpful_npc, treasure, key, gas_tank, wetsuit, fins, sub_hull, propeller, radar, shark, squid, boss_one, boss_two = load_maze("level" + zone + ".txt")
-				elif (pygame.sprite.collide_rect(player, right_wall) or pygame.sprite.collide_rect(player, bottom_wall)) and zone == "23":
-					screen.blit
-					zone = "24"
-					all_sprites, wall_sprites, player, rocks, left_wall, right_wall, top_wall, bottom_wall, store_wall, land, lava, sand_dollar, bone, coral, kelp, water, helpful_npc, treasure, key, gas_tank, wetsuit, fins, sub_hull, propeller, radar, shark, squid, boss_one, boss_two = load_maze("level" + zone + ".txt")
-				elif (pygame.sprite.collide_rect(player, right_wall) or pygame.sprite.collide_rect(player, bottom_wall)) and zone == "24": 
-					screen.blit
-					zone = "25"
-					all_sprites, wall_sprites, player, rocks, left_wall, right_wall, top_wall, bottom_wall, store_wall, land, lava, sand_dollar, bone, coral, kelp, water, helpful_npc, treasure, key, gas_tank, wetsuit, fins, sub_hull, propeller, radar, shark, squid, boss_one, boss_two = load_maze("level" + zone + ".txt")
-				elif (pygame.sprite.collide_rect(player, right_wall) or pygame.sprite.collide_rect(player, bottom_wall)) and zone == "25":
-					zone = "26"
-					all_sprites, wall_sprites, player, rocks, left_wall, right_wall, top_wall, bottom_wall, store_wall, land, lava, sand_dollar, bone, coral, kelp, water, helpful_npc, treasure, key, gas_tank, wetsuit, fins, sub_hull, propeller, radar, shark, squid, boss_one, boss_two = load_maze("level" + zone + ".txt")
-				elif (pygame.sprite.collide_rect(player, right_wall) or pygame.sprite.collide_rect(player, bottom_wall)) and zone == "26":
-					screen.blit
-					game_won = True
+				
+				if (pygame.sprite.Sprite(player, top_wall) and zone == "4"):
+					self.rect.x = old_x
+					self.rect.y = old_y + 2
+				
+#=======================================================================
+#				elif (pygame.sprite.collide_rect(player, right_wall) or pygame.sprite.collide_rect(player, bottom_wall)) and zone == "1": 
+#					screen.blit
+#					zone = "5"
+#					all_sprites, wall_sprites, player, rocks, left_wall, right_wall, top_wall, bottom_wall, store_wall, land, lava, sand_dollar, bone, coral, kelp, water, helpful_npc, treasure, key, gas_tank, wetsuit, fins, sub_hull, propeller, radar, shark, squid, boss_one, boss_two = load_maze("level" + zone + ".txt")
+#				elif (pygame.sprite.collide_rect(player, right_wall) or pygame.sprite.collide_rect(player, bottom_wall)) and zone == "5": 
+#					screen.blit
+#					zone = "6"
+#					all_sprites, wall_sprites, player, rocks, left_wall, right_wall, top_wall, bottom_wall, store_wall, land, lava, sand_dollar, bone, coral, kelp, water, helpful_npc, treasure, key, gas_tank, wetsuit, fins, sub_hull, propeller, radar, shark, squid, boss_one, boss_two = load_maze("level" + zone + ".txt")
+#				elif (pygame.sprite.collide_rect(player, right_wall) or pygame.sprite.collide_rect(player, bottom_wall)) and zone == "6": 
+#					screen.blit
+#					zone = "7"
+#					all_sprites, wall_sprites, player, rocks, left_wall, right_wall, top_wall, bottom_wall, store_wall, land, lava, sand_dollar, bone, coral, kelp, water, helpful_npc, treasure, key, gas_tank, wetsuit, fins, sub_hull, propeller, radar, shark, squid, boss_one, boss_two = load_maze("level" + zone + ".txt")
+#				elif (pygame.sprite.collide_rect(player, right_wall) or pygame.sprite.collide_rect(player, bottom_wall)) and zone == "7": 
+#					screen.blit
+#					zone = "8"
+#					all_sprites, wall_sprites, player, rocks, left_wall, right_wall, top_wall, bottom_wall, store_wall, land, lava, sand_dollar, bone, coral, kelp, water, helpful_npc, treasure, key, gas_tank, wetsuit, fins, sub_hull, propeller, radar, shark, squid, boss_one, boss_two = load_maze("level" + zone + ".txt")
+#				elif (pygame.sprite.collide_rect(player, right_wall) or pygame.sprite.collide_rect(player, bottom_wall)) and zone == "8": 
+#					screen.blit
+#					zone = "9"
+#					all_sprites, wall_sprites, player, rocks, left_wall, right_wall, top_wall, bottom_wall, store_wall, land, lava, sand_dollar, bone, coral, kelp, water, helpful_npc, treasure, key, gas_tank, wetsuit, fins, sub_hull, propeller, radar, shark, squid, boss_one, boss_two = load_maze("level" + zone + ".txt")
+#
+#				elif (pygame.sprite.collide_rect(player, right_wall) or pygame.sprite.collide_rect(player, bottom_wall)) and zone == "10": 
+#					screen.blit
+#					zone = "11"
+#					all_sprites, wall_sprites, player, rocks, left_wall, right_wall, top_wall, bottom_wall, store_wall, land, lava, sand_dollar, bone, coral, kelp, water, helpful_npc, treasure, key, gas_tank, wetsuit, fins, sub_hull, propeller, radar, shark, squid, boss_one, boss_two = load_maze("level" + zone + ".txt")
+#				elif (pygame.sprite.collide_rect(player, right_wall) or pygame.sprite.collide_rect(player, bottom_wall)) and zone == "11":
+#					screen.blit
+#					zone = "12"
+#					all_sprites, wall_sprites, player, rocks, left_wall, right_wall, top_wall, bottom_wall, store_wall, land, lava, sand_dollar, bone, coral, kelp, water, helpful_npc, treasure, key, gas_tank, wetsuit, fins, sub_hull, propeller, radar, shark, squid, boss_one, boss_two = load_maze("level" + zone + ".txt")
+#				elif (pygame.sprite.collide_rect(player, right_wall) or pygame.sprite.collide_rect(player, bottom_wall)) and zone == "12":
+#					screen.blit
+#					zone = "13"
+#					all_sprites, wall_sprites, player, rocks, left_wall, right_wall, top_wall, bottom_wall, store_wall, land, lava, sand_dollar, bone, coral, kelp, water, helpful_npc, treasure, key, gas_tank, wetsuit, fins, sub_hull, propeller, radar, shark, squid, boss_one, boss_two = load_maze("level" + zone + ".txt")
+#				elif (pygame.sprite.collide_rect(player, right_wall) or pygame.sprite.collide_rect(player, bottom_wall)) and zone == "13": 
+#					screen.blit
+#					zone = "14"
+#					all_sprites, wall_sprites, player, rocks, left_wall, right_wall, top_wall, bottom_wall, store_wall, land, lava, sand_dollar, bone, coral, kelp, water, helpful_npc, treasure, key, gas_tank, wetsuit, fins, sub_hull, propeller, radar, shark, squid, boss_one, boss_two = load_maze("level" + zone + ".txt")
+#				elif (pygame.sprite.collide_rect(player, right_wall) or pygame.sprite.collide_rect(player, bottom_wall)) and zone == "14": 
+#					screen.blit
+#					zone = "15"
+#					all_sprites, wall_sprites, player, rocks, left_wall, right_wall, top_wall, bottom_wall, store_wall, land, lava, sand_dollar, bone, coral, kelp, water, helpful_npc, treasure, key, gas_tank, wetsuit, fins, sub_hull, propeller, radar, shark, squid, boss_one, boss_two = load_maze("level" + zone + ".txt")
+#				elif (pygame.sprite.collide_rect(player, right_wall) or pygame.sprite.collide_rect(player, bottom_wall)) and zone == "15": 
+#					screen.blit
+#					zone = "16"
+#					all_sprites, wall_sprites, player, rocks, left_wall, right_wall, top_wall, bottom_wall, store_wall, land, lava, sand_dollar, bone, coral, kelp, water, helpful_npc, treasure, key, gas_tank, wetsuit, fins, sub_hull, propeller, radar, shark, squid, boss_one, boss_two = load_maze("level" + zone + ".txt")
+#				elif (pygame.sprite.collide_rect(player, right_wall) or pygame.sprite.collide_rect(player, bottom_wall)) and zone == "16":
+#					screen.blit
+#					zone = "17"
+#					all_sprites, wall_sprites, player, rocks, left_wall, right_wall, top_wall, bottom_wall, store_wall, land, lava, sand_dollar, bone, coral, kelp, water, helpful_npc, treasure, key, gas_tank, wetsuit, fins, sub_hull, propeller, radar, shark, squid, boss_one, boss_two = load_maze("level" + zone + ".txt")
+#				elif (pygame.sprite.collide_rect(player, right_wall) or pygame.sprite.collide_rect(player, bottom_wall)) and zone == "17": 
+##				elif (pygame.sprite.collide_rect(player, right_wall) or pygame.sprite.collide_rect(player, bottom_wall)) and zone == "18":
+#					screen.blit
+#					
+#					#Setting the level to 3 and loading in the last level of the game
+#					zone = "19"
+#					all_sprites, wall_sprites, player, rocks, left_wall, right_wall, top_wall, bottom_wall, store_wall, land, lava, sand_dollar, bone, coral, kelp, water, helpful_npc, treasure, key, gas_tank, wetsuit, fins, sub_hull, propeller, radar, shark, squid, boss_one, boss_two = load_maze("level" + zone + ".txt")
+#
+#					#Indicates the start of the last level
+#					text = font.render("LEVEL 3", True, GOLD)
+#					text_rect = text.get_rect(center = (WIDTH // 2, HEIGHT // 2))
+#
+#					background = text_rect.inflate(30, 20)
+#					pygame.draw.rect(screen, BLACK, background)
+#					screen.blit(text, text_rect)
+#				elif (pygame.sprite.collide_rect(player, right_wall) or pygame.sprite.collide_rect(player, bottom_wall)) and zone == "19":
+#					screen.blit
+#					zone = "20"
+#					all_sprites, wall_sprites, player, rocks, left_wall, right_wall, top_wall, bottom_wall, store_wall, land, lava, sand_dollar, bone, coral, kelp, water, helpful_npc, treasure, key, gas_tank, wetsuit, fins, sub_hull, propeller, radar, shark, squid, boss_one, boss_two = load_maze("level" + zone + ".txt")
+#				elif (pygame.sprite.collide_rect(player, right_wall) or pygame.sprite.collide_rect(player, bottom_wall)) and zone == "20":
+#					screen.blit
+#					zone = "21"
+#					all_sprites, wall_sprites, player, rocks, left_wall, right_wall, top_wall, bottom_wall, store_wall, land, lava, sand_dollar, bone, coral, kelp, water, helpful_npc, treasure, key, gas_tank, wetsuit, fins, sub_hull, propeller, radar, shark, squid, boss_one, boss_two = load_maze("level" + zone + ".txt")
+#				elif (pygame.sprite.collide_rect(player, right_wall) or pygame.sprite.collide_rect(player, bottom_wall)) and zone == "21": 
+#					screen.blit
+#					zone = "22"
+#					all_sprites, wall_sprites, player, rocks, left_wall, right_wall, top_wall, bottom_wall, store_wall, land, lava, sand_dollar, bone, coral, kelp, water, helpful_npc, treasure, key, gas_tank, wetsuit, fins, sub_hull, propeller, radar, shark, squid, boss_one, boss_two = load_maze("level" + zone + ".txt")
+#				elif (pygame.sprite.collide_rect(player, right_wall) or pygame.sprite.collide_rect(player, bottom_wall)) and zone == "22":
+#					screen.blit
+#					zone = "23"
+#					all_sprites, wall_sprites, player, rocks, left_wall, right_wall, top_wall, bottom_wall, store_wall, land, lava, sand_dollar, bone, coral, kelp, water, helpful_npc, treasure, key, gas_tank, wetsuit, fins, sub_hull, propeller, radar, shark, squid, boss_one, boss_two = load_maze("level" + zone + ".txt")
+#				elif (pygame.sprite.collide_rect(player, right_wall) or pygame.sprite.collide_rect(player, bottom_wall)) and zone == "23":
+#					screen.blit
+#					zone = "24"
+#					all_sprites, wall_sprites, player, rocks, left_wall, right_wall, top_wall, bottom_wall, store_wall, land, lava, sand_dollar, bone, coral, kelp, water, helpful_npc, treasure, key, gas_tank, wetsuit, fins, sub_hull, propeller, radar, shark, squid, boss_one, boss_two = load_maze("level" + zone + ".txt")
+#				elif (pygame.sprite.collide_rect(player, right_wall) or pygame.sprite.collide_rect(player, bottom_wall)) and zone == "24": 
+#					screen.blit
+#					zone = "25"
+#					all_sprites, wall_sprites, player, rocks, left_wall, right_wall, top_wall, bottom_wall, store_wall, land, lava, sand_dollar, bone, coral, kelp, water, helpful_npc, treasure, key, gas_tank, wetsuit, fins, sub_hull, propeller, radar, shark, squid, boss_one, boss_two = load_maze("level" + zone + ".txt")
+#				elif (pygame.sprite.collide_rect(player, right_wall) or pygame.sprite.collide_rect(player, bottom_wall)) and zone == "25":
+#					zone = "26"
+#					all_sprites, wall_sprites, player, rocks, left_wall, right_wall, top_wall, bottom_wall, store_wall, land, lava, sand_dollar, bone, coral, kelp, water, helpful_npc, treasure, key, gas_tank, wetsuit, fins, sub_hull, propeller, radar, shark, squid, boss_one, boss_two = load_maze("level" + zone + ".txt")
+#				elif (pygame.sprite.collide_rect(player, right_wall) or pygame.sprite.collide_rect(player, bottom_wall)) and zone == "26":
+#					screen.blit
+#					game_won = True
 						
 #=======================================================================
 #			    Collecting Sand Dollars for Currency
