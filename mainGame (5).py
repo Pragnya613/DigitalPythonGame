@@ -1,4 +1,4 @@
-import pygame, sys, random
+import pygame, sys, random, math
 
 pygame.init()
 
@@ -81,8 +81,30 @@ class Player(pygame.sprite.Sprite):
 				print("Used Gas Tank! Current Lung Capacity:", self.air_capacity)
 				del self.inventory[index]
 	
-	def update(self, walls, left_wall_sprites, right_wall_sprites, top_wall_sprites, bottom_wall_sprites):
+	def update(self, walls):
 
+		keys = pygame.key.get_pressed()
+
+		old_x, old_y = self.rect.topleft
+		# Save the old position so we can undo
+		# movement if the player hits a wall.
+
+		#Horizontal movement
+		if keys[pygame.K_LEFT]:
+			self.rect.x -= self.speed
+		if keys[pygame.K_RIGHT]:
+			self.rect.x += self.speed
+
+		# Undo horizontal movement if blocked
+
+		#Vertical movement
+		if keys[pygame.K_UP]:
+			self.rect.y -= self.speed
+		if keys[pygame.K_DOWN]:
+			self.rect.y += self.speed
+	
+	
+	def transition(self, walls, left_wall, right_wall, top_wall, bottom_wall, rocks):
 		keys = pygame.key.get_pressed()
 
 		old_x, old_y = self.rect.topleft
@@ -281,9 +303,9 @@ class Lava(pygame.sprite.Sprite):
 class SandDollar(pygame.sprite.Sprite):
     def __init__(self, x, y):
         super().__init__()
-        self.image = pygame.Surface((TILE_SIZE, TILE_SIZE))
-        self.image.fill(SAND)
-        self.rect = self.image.get_rect(topleft = (x,y))
+        self.image = pygame.image.load("sandDollar.png").convert_alpha()
+        self.image = pygame.transform.scale(self.image, (TILE_SIZE, TILE_SIZE))
+        self.rect = self.image.get_rect(topleft=(x, y))
         
 #=======================================================================
 #                           BONE CLASS
@@ -536,13 +558,16 @@ class StartPoint(pygame.sprite.Sprite):
 class Harpoon(pygame.sprite.Sprite):
     def __init__(self, x, y, target_pos):
         super().__init__()
-        self.image = pygame.Surface((TILE_SIZE, TILE_SIZE))
-        self.image.fill(WHITE)
-        self.rect = self.image.get_rect(center=(x, y))
+        self.image = pygame.image.load("harpoon.png").convert_alpha()
+        self.image = pygame.transform.scale(self.image, (TILE_SIZE, TILE_SIZE))
+        self.rect = self.image.get_rect(topleft=(x, y))
         # Calculate velocity towards target
         dx, dy = target_pos[0] - x, target_pos[1] - y
         dist = max(1, (dx**2 + dy**2) ** 0.5)
         self.vx, self.vy = dx / dist * 8, dy / dist * 8
+        angleRad = math.atan2(-dy, dx)
+        angleDe = math.degrees(angleRad)
+        self.image = pygame.transform.rotate(self.image, angleDe)
 
     def update(self):
         self.rect.x += self.vx
@@ -682,9 +707,30 @@ def load_game(game):
 					
 				# These are the collectable/decorative objects in the game
 				elif char == "D":
+					num = 0
 					sand_dollar = SandDollar(x, y)
-					all_sprites.add(sand_dollar)
+					all_sprites.add(sand_dollar, layer = 799)
 					sand_dollar_sprites.add(sand_dollar)
+					if SandDollar(x-1, y) == Land(x,y):
+						num += 1
+					if SandDollar(x+1, y) == Land(x,y):
+						num += 1
+					if SandDollar(x, y+1) == Land(x,y):
+						num += 1
+					if SandDollar(x, y-1) == Land(x,y):
+						num += 1
+					if SandDollar(x+1, y+1) == Land(x,y):
+						num += 1
+					if SandDollar(x-1, y+1) == Land(x,y):
+						num += 1
+					if SandDollar(x+1, y-1) == Land(x,y):
+						num += 1
+					if SandDollar(x-1, y-1) == Land(x,y):
+						num += 1
+					if num >= 4:
+						land = Land(x, y)
+						all_sprites.add(land)
+						land_sprites.add(land)
 				elif char == "N":
 					bone = Bone(x, y)
 					all_sprites.add(bone)
@@ -767,7 +813,7 @@ def load_game(game):
 					boss_two_sprites.add(boss_two)
 			
 
-	return all_sprites, wall_sprites, player, rocks, left_wall, right_wall, top_wall, bottom_wall, store_wall, land, lava, sand_dollar, bone, coral, kelp, water, helpful_npc, treasure_sprites, key, gas_tank, wetsuit, fins, sub_hull, propeller, radar, enemy, shark, squid, boss_one, boss_two, bullets
+	return all_sprites, wall_sprites, player, rocks_sprites, left_wall, right_wall, top_wall, bottom_wall, store_wall, land, lava, sand_dollar, bone, coral, kelp, water, helpful_npc, treasure_sprites, key, gas_tank, wetsuit, fins, sub_hull, propeller, radar, enemy, shark, squid, boss_one, boss_two, bullets
 	pass
 
 #=======================================================================
@@ -799,7 +845,7 @@ def main():
 # 					the game will actually appear.
 #-----------------------------------------------------------------------
 
-	all_sprites, wall_sprites, player, rocks, left_wall, right_wall, top_wall, bottom_wall, store_wall, land, lava, sand_dollar, bone, coral, kelp, water, helpful_npc, treasure_sprites, key, gas_tank, wetsuit, fins, sub_hull, propeller, radar, enemy, shark, squid, boss_one, boss_two, bullets = load_game("map" + zone + ".txt")
+	all_sprites, wall_sprites, player, rocks_sprites, left_wall, right_wall, top_wall, bottom_wall, store_wall, land, lava, sand_dollar, bone, coral, kelp, water, helpful_npc, treasure_sprites, key, gas_tank, wetsuit, fins, sub_hull, propeller, radar, enemy, shark, squid, boss_one, boss_two, bullets = load_game("map" + zone + ".txt")
 	
 	running = True
 	game_won = False
@@ -809,7 +855,8 @@ def main():
 	
 	while running:
 		
-		player.update(wall_sprites, wall_sprites, wall_sprites, wall_sprites, wall_sprites)
+		player.transition(wall_sprites, wall_sprites, wall_sprites, wall_sprites, wall_sprites, rocks_sprites)
+		print("transition running")
 		enemy.update(wall_sprites, wall_sprites, wall_sprites, wall_sprites, wall_sprites)
 		bullets.update()
 		     
