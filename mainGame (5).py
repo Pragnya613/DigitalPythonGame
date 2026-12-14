@@ -16,6 +16,8 @@ screen = pygame.display.set_mode((WIDTH, HEIGHT))
 PLAYER_WIDTH = 15
 PLAYER_HEIGHT = 15
 
+levelData = []
+
 #=======================================================================
 #                       	     COLORS
 #=======================================================================
@@ -51,6 +53,11 @@ class Player(pygame.sprite.Sprite):
 		self.air_capacity = 90
 		self.max_air_capacity = 100
 		self.move = True
+		self.invincible = False	
+		self.invincible_until = 0
+		self.iframe_duration = 1000
+		self.shoot_delay = 500
+		self.shooting
 
 #-----------------------------------------------------------------------
 #  Here is the player's inventory which contains all of the items that 
@@ -102,7 +109,26 @@ class Player(pygame.sprite.Sprite):
 			self.rect.y -= self.speed
 		if keys[pygame.K_DOWN]:
 			self.rect.y += self.speed
+		if self.invincible and pygame.time.get_ticks() >= self.invincible_until:
+			self.invincible = False
+
+	def takeDamage(self):
+		now = pygame.time.get_ticks()
+		if self.invincible and now < self.invincible_until:
+			return
+		self.invincible = False
+		self.health -= 5
+		self.invincible = True
+		self.invincible_until = now + self.iframe_duration
 	
+	def shootDelay(self):
+		now = pygame.time.get_ticks()
+		if self.invincible and now < self.invincible_until:
+			return
+		self.invincible = False
+		self.health -= 5
+		self.invincible = True
+		self.invincible_until = now + self.iframe_duration
 	
 	def transition(self, walls, left_wall, right_wall, top_wall, bottom_wall, rocks):
 		keys = pygame.key.get_pressed()
@@ -193,7 +219,6 @@ class Player(pygame.sprite.Sprite):
 			screen.blit(text, text_rect)
 			
 	def shoot(self, target_pos):
-		print("bang")
 		bullet = Harpoon(self.rect.centerx, self.rect.centery, target_pos)
 		all_sprites.add(bullet, layer = 801)
 		bullets.add(bullet)
@@ -576,6 +601,11 @@ class Harpoon(pygame.sprite.Sprite):
         if not screen.get_rect().colliderect(self.rect):
             self.kill()
         print(self.rect.x, self.rect.y)
+        
+def remove_tile (x, y):
+	col = x // TILE_SIZE
+	row = y // TILE_SIZE
+	level_data[row][col] = 0
 #=======================================================================
 #                        LOADING THE GAME
 #=======================================================================
@@ -668,7 +698,7 @@ def load_game(game):
 					start_point = StartPoint(x,y)
 					player = Player(x,y)
 					all_sprites.add(start_point)
-					all_sprites.add(player, layer = 800)
+					all_sprites.add(player, layer = 799)
 					land = Land(x, y)
 					all_sprites.add(land)
 					land_sprites.add(land)
@@ -707,30 +737,12 @@ def load_game(game):
 					
 				# These are the collectable/decorative objects in the game
 				elif char == "D":
-					num = 0
 					sand_dollar = SandDollar(x, y)
-					all_sprites.add(sand_dollar, layer = 799)
+					all_sprites.add(sand_dollar, layer = 798)
 					sand_dollar_sprites.add(sand_dollar)
-					if SandDollar(x-1, y) == Land(x,y):
-						num += 1
-					if SandDollar(x+1, y) == Land(x,y):
-						num += 1
-					if SandDollar(x, y+1) == Land(x,y):
-						num += 1
-					if SandDollar(x, y-1) == Land(x,y):
-						num += 1
-					if SandDollar(x+1, y+1) == Land(x,y):
-						num += 1
-					if SandDollar(x-1, y+1) == Land(x,y):
-						num += 1
-					if SandDollar(x+1, y-1) == Land(x,y):
-						num += 1
-					if SandDollar(x-1, y-1) == Land(x,y):
-						num += 1
-					if num >= 4:
-						land = Land(x, y)
-						all_sprites.add(land)
-						land_sprites.add(land)
+					land = Land(x, y)
+					all_sprites.add(land)
+					land_sprites.add(land)
 				elif char == "N":
 					bone = Bone(x, y)
 					all_sprites.add(bone)
@@ -791,7 +803,7 @@ def load_game(game):
 					enemy = Enemy(x,y)
 					all_sprites.add(enemy)
 					enemy_sprites.add(enemy)
-					all_sprites.add(enemy, layer = 800)
+					all_sprites.add(enemy, layer = 801)
 					land = Land(x, y)
 					all_sprites.add(land)
 					land_sprites.add(land)
@@ -811,9 +823,12 @@ def load_game(game):
 					boss_two = BossTwo(x, y)
 					all_sprites.add(boss_two)
 					boss_two_sprites.add(boss_two)
+					
+			
+				
 			
 
-	return all_sprites, wall_sprites, player, rocks_sprites, left_wall, right_wall, top_wall, bottom_wall, store_wall, land, lava, sand_dollar, bone, coral, kelp, water, helpful_npc, treasure_sprites, key, gas_tank, wetsuit, fins, sub_hull, propeller, radar, enemy, shark, squid, boss_one, boss_two, bullets
+	return all_sprites, wall_sprites, player, rocks_sprites, left_wall, right_wall, top_wall, bottom_wall, store_wall, land, lava, sand_dollar_sprites, bone, coral, kelp, water, helpful_npc_sprites, treasure_sprites, key, gas_tank, wetsuit, fins, sub_hull, propeller, radar, enemy_sprites, shark, squid, boss_one, boss_two, bullets
 	pass
 
 #=======================================================================
@@ -830,6 +845,7 @@ def main():
 	zone = "4"
 	
 	key = 0
+	sandDollars = 0
 	npc = pygame.Rect(200, 150, 30, 30)
 	
 #	dialog_active = False
@@ -845,7 +861,8 @@ def main():
 # 					the game will actually appear.
 #-----------------------------------------------------------------------
 
-	all_sprites, wall_sprites, player, rocks_sprites, left_wall, right_wall, top_wall, bottom_wall, store_wall, land, lava, sand_dollar, bone, coral, kelp, water, helpful_npc, treasure_sprites, key, gas_tank, wetsuit, fins, sub_hull, propeller, radar, enemy, shark, squid, boss_one, boss_two, bullets = load_game("map" + zone + ".txt")
+	all_sprites, wall_sprites, player, rocks_sprites, left_wall, right_wall, top_wall, bottom_wall, store_wall, land, lava, sand_dollar_sprites, bone, coral, kelp, water, helpful_npc_sprites, treasure_sprites, key, gas_tank, wetsuit, fins, sub_hull, propeller, radar, enemy_sprites, shark, squid, boss_one, boss_two, bullets = load_game("map" + zone + ".txt")
+	
 	
 	running = True
 	game_won = False
@@ -856,8 +873,7 @@ def main():
 	while running:
 		
 		player.transition(wall_sprites, wall_sprites, wall_sprites, wall_sprites, wall_sprites, rocks_sprites)
-		print("transition running")
-		enemy.update(wall_sprites, wall_sprites, wall_sprites, wall_sprites, wall_sprites)
+		enemy_sprites.update(wall_sprites, wall_sprites, wall_sprites, wall_sprites, wall_sprites)
 		bullets.update()
 		     
 		for event in pygame.event.get():
@@ -865,7 +881,6 @@ def main():
 				running = False
 			if event.type == pygame.MOUSEBUTTONDOWN:
 				player.shoot(pygame.mouse.get_pos())
-				print("shoot")
 			if event.type == pygame.KEYDOWN and event.key == pygame.K_SPACE:
 				player.shoot(pygame.mouse.get_pos())
 			if event.type == pygame.KEYDOWN:
@@ -897,7 +912,7 @@ def main():
 		health_text = font.render(f"Health: {player.health}", True, BLACK)
 		screen.blit(health_text, (10, 10))
 
-		if pygame.sprite.collide_rect(player, helpful_npc) and dialog_active is False:
+		if pygame.sprite.spritecollide(player, helpful_npc_sprites, False) and dialog_active is False:
 			if keys[pygame.K_d]:
 				dialog_active = True
 				player.move = False
@@ -922,7 +937,7 @@ def main():
 			screen.blit(text, (50, 280))
 		
 #=======================================================================
-# 	This code below shoots and causes a collision for the harpoons
+# 	This code below shoots and causes a collision for the harpoos
 #=======================================================================
 			
 
@@ -943,15 +958,29 @@ def main():
 #=======================================================================
 #			    Collecting Sand Dollars for Currency
 #=======================================================================
-
-			if pygame.sprite.collide_rect(player, sand_dollar_sprites, False):
-				sandDollars += 1
+		if pygame.sprite.spritecollide(player, sand_dollar_sprites, True):
+			sandDollars += 1
+			
+#=======================================================================
+#			    		Enemy Interacation
+#=======================================================================
+		if pygame.sprite.spritecollide(player, enemy_sprites, False):
+			player.takeDamage()
+			print(player.health)
+			
+		for bullet in bullets:
+			hit_list = pygame.sprite.spritecollide(bullet, enemy_sprites, False)
+			for enemy in hit_list:
+				enemy.health -= 1
+				bullet.kill()
+				if enemy.health <= 0:
+					enemy.kill()
 				
 #=======================================================================
 #				   Event: Player Runs into an NPC
 #=======================================================================
 			
-			if pygame.sprite.collide(player, helpful_npc_sprites, False):
+		if  pygame.sprite.spritecollide(player, helpful_npc_sprites, False):
 
 					
 #=======================================================================
@@ -963,30 +992,30 @@ def main():
 #      This pattern continues until the player either loses all
 #		      their lives or if they find the treasure.
 
-				if pygame.sprite.collide_rect(player, rocks_sprites, False):
-					player.health -= 1
-					print(health)
-					if player.health < 1:
-						player.lives -= 1
-						print(player.lives)
-						player.health = 50
-				if pygame.sprite.collide_rect(player, shark_sprites, False):
-					player.health -= 3
-					print(player.health)
-					if player.health < 1:
-						player.lives -= 1
-						print(player.lives)
-						player.health = 50
-				if pygame.sprite.collide_rect(player, squid_sprites):
-					player.health -= 5
-					print(player.health)
-					if player.health < 1:
-						player.lives -= 1
-						print(player.lives)
-						player.health = 50
-				
-				if player.lives < 1:
-					game_won = False
+			if pygame.sprite.collide_rect(player, rocks_sprites, False):
+				player.health -= 1
+				print(health)
+				if player.health < 1:
+					player.lives -= 1
+					print(player.lives)
+					player.health = 50
+			if pygame.sprite.collide_rect(player, shark_sprites, False):
+				player.health -= 3
+				print(player.health)
+				if player.health < 1:
+					player.lives -= 1
+					print(player.lives)
+					player.health = 50
+			if pygame.sprite.collide_rect(player, squid_sprites):
+				player.health -= 5
+				print(player.health)
+				if player.health < 1:
+					player.lives -= 1
+					print(player.lives)
+					player.health = 50
+			
+			if player.lives < 1:
+				game_won = False
 					
 					
 #=======================================================================
