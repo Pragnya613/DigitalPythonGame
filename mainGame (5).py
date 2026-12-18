@@ -185,10 +185,7 @@ class Player(pygame.sprite.Sprite):
 			pygame.draw.rect(screen, BLACK, background)
 			screen.blit(text, text_rect)
 			
-	def shoot(self, target_pos):
-		bullet = Harpoon(self.rect.centerx, self.rect.centery, target_pos)
-		shooting_sprites.add(bullet, layer = 801)
-		bullets.add(bullet)
+	
 #=======================================================================
 #                           WALL CLASS
 #=======================================================================
@@ -553,7 +550,6 @@ class Harpoon(pygame.sprite.Sprite):
 		self.image = pygame.image.load("harpoon.png").convert_alpha()
 		self.image = pygame.transform.scale(self.image, (TILE_SIZE, TILE_SIZE))
 		self.rect = self.image.get_rect(topleft=(x, y))
-		# Calculate velocity towards target
 		dx, dy = target_pos[0] - x, target_pos[1] - y
 		dist = max(1, (dx**2 + dy**2) ** 0.5)
 		self.vx, self.vy = dx / dist * 8, dy / dist * 8
@@ -569,6 +565,7 @@ class Harpoon(pygame.sprite.Sprite):
 			self.kill()
 		print(self.rect.x, self.rect.y)
 		
+		
         
 
 #=======================================================================
@@ -576,7 +573,7 @@ class Harpoon(pygame.sprite.Sprite):
 #=======================================================================
 
 bullets = pygame.sprite.Group()
-shooting_sprites = pygame.sprite.LayeredUpdates()
+shooting_sprites = pygame.sprite.Group()
 def load_game(game):
 	all_sprites = pygame.sprite.LayeredUpdates()
 	wall_sprites = pygame.sprite.Group()
@@ -841,13 +838,14 @@ def main():
 		player.transition(wall_sprites, wall_sprites, wall_sprites, wall_sprites, wall_sprites, rocks_sprites)
 		enemy_sprites.update(wall_sprites, wall_sprites, wall_sprites, wall_sprites, wall_sprites)
 		bullets.update()
-		
 		     
 		for event in pygame.event.get():
 			if event.type == pygame.QUIT:
 				running = False
 			if event.type == pygame.MOUSEBUTTONDOWN:
-				player.shoot(pygame.mouse.get_pos())
+				bullet = Harpoon(player.rect.centerx, player.rect.centery, pygame.mouse.get_pos())
+				shooting_sprites.add(bullet)
+				bullets.add(bullet)
 			if event.type == pygame.KEYDOWN and event.key == pygame.K_SPACE:
 				player.shoot(pygame.mouse.get_pos())
 			if event.type == pygame.KEYDOWN:
@@ -909,7 +907,7 @@ def main():
 		if (pygame.sprite.spritecollide(player, top_wall_sprites, False) and zone == "4"):
 			print("transition to next level")
 			zone = "1"
-			shooting_sprites.draw(screen)
+			
 			all_sprites, wall_sprites, player, rocks_sprites, left_wall_sprites, right_wall_sprites, top_wall_sprites, bottom_wall_sprites, store_wall, land, lava, sand_dollar_sprites, bone, coral, kelp, water, helpful_npc_sprites, treasure_sprites, key, gas_tank, wetsuit, fins, sub_hull, propeller, radar, enemy_sprites, shark, squid, boss_one, boss_two, bullets = load_game("map" + zone + ".txt")
 		elif (pygame.sprite.spritecollide(player, right_wall_sprites, False) and zone == "4"):
 			print("transition to next level")
@@ -1131,7 +1129,7 @@ def main():
 				
 		screen.fill(WHITE)
 		all_sprites.draw(screen)
-		
+		shooting_sprites.draw(screen)
 		if game_won == True:
 			text = font.render("Great Job on finding the treasure!", True, GOLD)
 			text_rect = text.get_rect(center = (WIDTH // 2, HEIGHT // 2))
