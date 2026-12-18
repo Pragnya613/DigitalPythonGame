@@ -541,7 +541,7 @@ class StartPoint(pygame.sprite.Sprite):
         self.rect = self.image.get_rect(topleft=(x, y))
         
 #=======================================================================
-#                          HARPOON CLASSE
+#                          HARPOON CLASS
 #=======================================================================
 
 class Harpoon(pygame.sprite.Sprite):
@@ -565,6 +565,31 @@ class Harpoon(pygame.sprite.Sprite):
 			self.kill()
 		print(self.rect.x, self.rect.y)
 		
+#=======================================================================
+#                          AIR CLASS
+#=======================================================================		
+class Air(pygame.sprite.Sprite):
+	def __init__(self, x, y):
+		super().__init__()
+		self.image = pygame.image.load("air.png").convert_alpha()
+		self.image = pygame.transform.scale(self.image, (TILE_SIZE, TILE_SIZE))
+		self.rect = self.image.get_rect(topleft=(x, y))
+		self.image = pygame.Surface(
+			(TILE_SIZE, TILE_SIZE)
+		)
+		
+		
+	def update(self):
+		
+		air = None
+		x = col_index * TILE_SIZE
+		y = row_index * TILE_SIZE
+		if x == 20 and y == 20:
+			air = Air(x,y)
+			air_sprites.add(air)
+			
+        
+		
 		
         
 
@@ -574,6 +599,7 @@ class Harpoon(pygame.sprite.Sprite):
 
 bullets = pygame.sprite.Group()
 shooting_sprites = pygame.sprite.Group()
+air_sprites = pygame.sprite.Group()
 def load_game(game):
 	all_sprites = pygame.sprite.LayeredUpdates()
 	wall_sprites = pygame.sprite.Group()
@@ -607,6 +633,7 @@ def load_game(game):
 	squid_sprites = pygame.sprite.Group()
 	boss_one_sprites = pygame.sprite.Group()
 	boss_two_sprites = pygame.sprite.Group()
+	
 	
 	
 	
@@ -786,7 +813,6 @@ def load_game(game):
 					boss_two = BossTwo(x, y)
 					all_sprites.add(boss_two)
 					boss_two_sprites.add(boss_two)
-					
 			
 				
 			
@@ -838,6 +864,7 @@ def main():
 		player.transition(wall_sprites, wall_sprites, wall_sprites, wall_sprites, wall_sprites, rocks_sprites)
 		enemy_sprites.update(wall_sprites, wall_sprites, wall_sprites, wall_sprites, wall_sprites)
 		bullets.update()
+		air_sprites.update()
 		     
 		for event in pygame.event.get():
 			if event.type == pygame.QUIT:
@@ -1130,6 +1157,8 @@ def main():
 		screen.fill(WHITE)
 		all_sprites.draw(screen)
 		shooting_sprites.draw(screen)
+		
+		Air.draw(screen)
 		if game_won == True:
 			text = font.render("Great Job on finding the treasure!", True, GOLD)
 			text_rect = text.get_rect(center = (WIDTH // 2, HEIGHT // 2))
