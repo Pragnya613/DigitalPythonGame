@@ -38,6 +38,7 @@ CORAL      = (214, 120, 155)
 #=======================================================================
 #                          PLAYER CLASS
 #=======================================================================
+
 class Player(pygame.sprite.Sprite):
 	def __init__(self, x, y):
 		super().__init__()
@@ -125,11 +126,12 @@ class Player(pygame.sprite.Sprite):
 		if self.invincible and now < self.invincible_until:
 			return
 		self.invincible = False
-		self.health -= 5
+		
 		self.invincible = True
-		self.invincible_until = now + self.iframe_duration
+		self.invincible_until = now + self.shoot_delay
 	
-	def transition(self, walls, left_wall, right_wall, top_wall, bottom_wall, rocks):
+	def update(self, walls, left_wall, right_wall, top_wall, bottom_wall, rocks):
+
 		keys = pygame.key.get_pressed()
 
 		old_x, old_y = self.rect.topleft
@@ -157,7 +159,10 @@ class Player(pygame.sprite.Sprite):
 			
 		if pygame.sprite.spritecollide(self, rocks, False):
 			self.rect.y = old_y
-		
+			
+		if self.invincible and pygame.time.get_ticks() >= self.invincible_until:
+			self.invincible = False
+			
 	def inventory(self, inventory):
 		# Checks if the inventory has been opened
 		if keys[pygame.K_i]:
@@ -466,12 +471,12 @@ class Radar(pygame.sprite.Sprite):
 class Enemy(pygame.sprite.Sprite):
 	def __init__(self, x, y):
 		super().__init__()
-		self.image = pygame.Surface((TILE_SIZE, TILE_SIZE))
-		self.image.fill(BLUE)
-		self.rect = self.image.get_rect(topleft = (x,y))
+		self.image = pygame.image.load("shark.png").convert_alpha()
+		self.image = pygame.transform.scale(self.image, (TILE_SIZE, TILE_SIZE))
+		self.rect = self.image.get_rect(topleft=(x, y))
 		self.health = 1
 
-	def update(self, walls, left_wall_sprites, right_wall_sprites, top_wall_sprites, bottom_wall_sprites):
+	def update(self, walls, left_wall_sprites, right_wall_sprites, top_wall_sprites, bottom_wall_sprites, rock_sprites):
 		# Random movement
 		old_x, old_y = self.rect.topleft
 		if random.randint(0, 100) == 0:
@@ -489,7 +494,7 @@ class Enemy(pygame.sprite.Sprite):
 class Shark(pygame.sprite.Sprite):
     def __init__(self, x, y):
         super().__init__()
-        self.image = pygame.image.load("shark.png")
+        self.image = pygame.image.load("shark.png")-convert_alpha()
         self.image = pygame.transform.scale(self.image, (TILE_SIZE, TILE_SIZE))  # Resize to fit tile
         self.rect = self.image.get_rect(topleft = (x,y))
         
@@ -580,13 +585,17 @@ class Air(pygame.sprite.Sprite):
 		
 		
 	def update(self):
-		
 		air = None
-		x = col_index * TILE_SIZE
-		y = row_index * TILE_SIZE
-		if x == 20 and y == 20:
-			air = Air(x,y)
-			air_sprites.add(air)
+		with open (game, "r") as file:
+			maze_level = [line.strip() for line in file]
+
+		for row_index, row in enumerate (maze_level):
+			for col_index, char in enumerate (row):
+				x = col_index * TILE_SIZE
+				y = row_index * TILE_SIZE
+				if x == 20 and y == 20:
+					air = Air(x,y)
+					air_sprites.add(air, layer = 1000)
 			
         
 		
@@ -599,7 +608,7 @@ class Air(pygame.sprite.Sprite):
 
 bullets = pygame.sprite.Group()
 shooting_sprites = pygame.sprite.Group()
-air_sprites = pygame.sprite.Group()
+air_sprites = pygame.sprite.LayeredUpdates()
 def load_game(game):
 	all_sprites = pygame.sprite.LayeredUpdates()
 	wall_sprites = pygame.sprite.Group()
@@ -768,7 +777,7 @@ def load_game(game):
 					all_sprites.add(gas_tank)
 					gas_tank_sprites.add(gas_tank)
 				elif char == "Y":
-					wetsuit = Wetsuit(x, y)
+					wetsuit = WetSuit(x, y)
 					all_sprites.add(wetsuit)
 					wetsuit_sprites.add(wetsuit)
 				elif char == "F":
@@ -793,10 +802,7 @@ def load_game(game):
 					enemy = Enemy(x,y)
 					all_sprites.add(enemy)
 					enemy_sprites.add(enemy)
-					all_sprites.add(enemy, layer = 801)
-					land = Land(x, y)
-					all_sprites.add(land)
-					land_sprites.add(land)
+					all_sprites.add(enemy, layer = 800)
 				elif char == "I":
 					shark = Shark(x, y)
 					all_sprites.add(shark)
@@ -831,8 +837,7 @@ def main():
 	pygame.display.set_caption("Ocean Game")
 	
 	clock = pygame.time.Clock()
-	zone = "4"
-	
+	zone = "10"	
 	key = 0
 	sandDollars = 0
 	npc = pygame.Rect(200, 150, 30, 30)
@@ -861,8 +866,8 @@ def main():
 	
 	while running:
 		
-		player.transition(wall_sprites, wall_sprites, wall_sprites, wall_sprites, wall_sprites, rocks_sprites)
-		enemy_sprites.update(wall_sprites, wall_sprites, wall_sprites, wall_sprites, wall_sprites)
+		player.update(wall_sprites, left_wall_sprites, right_wall_sprites, top_wall_sprites, bottom_wall_sprites, rocks_sprites)
+		enemy_sprites.update(wall_sprites, left_wall_sprites, right_wall_sprites, top_wall_sprites, bottom_wall_sprites, rocks_sprites)
 		bullets.update()
 		air_sprites.update()
 		     
@@ -873,8 +878,6 @@ def main():
 				bullet = Harpoon(player.rect.centerx, player.rect.centery, pygame.mouse.get_pos())
 				shooting_sprites.add(bullet)
 				bullets.add(bullet)
-			if event.type == pygame.KEYDOWN and event.key == pygame.K_SPACE:
-				player.shoot(pygame.mouse.get_pos())
 			if event.type == pygame.KEYDOWN:
 				if event.key == pygame.K_r and game_won:
 					player.rect.topleft = start_point.rect.topleft
@@ -897,7 +900,8 @@ def main():
 		# Drawing
 		screen.fill(WHITE)
 		pygame.draw.rect(screen, BLUE, player)
-#		pygame.draw.rect(screen, GREEN, npc)
+		pygame.draw.rect(screen, GREEN, npc)
+		enemy_sprites.draw(screen)
 		if (pygame.sprite.spritecollide(player, bottom_wall_sprites, False) and zone == "1"):
 			print("transition to next level")
 			zone = "4"
@@ -1005,7 +1009,14 @@ def main():
 			print("transition to next level")
 			zone = "8"
 			all_sprites, wall_sprites, player, rocks_sprites, left_wall_sprites, right_wall_sprites, top_wall_sprites, bottom_wall_sprites, store_wall, land, lava, sand_dollar_sprites, bone, coral, kelp, water, helpful_npc_sprites, treasure_sprites, key, gas_tank, wetsuit, fins, sub_hull, propeller, radar, enemy_sprites, shark, squid, boss_one, boss_two, bullets = load_game("map" + zone + ".txt")
-
+		elif (pygame.sprite.spritecollide(player, bottom_wall_sprites, False) and zone == "9"):
+			print("transition to next level")
+			zone = "10"
+			all_sprites, wall_sprites, player, rocks_sprites, left_wall_sprites, right_wall_sprites, top_wall_sprites, bottom_wall_sprites, store_wall, land, lava, sand_dollar_sprites, bone, coral, kelp, water, helpful_npc_sprites, treasure_sprites, key, gas_tank, wetsuit, fins, sub_hull, propeller, radar, enemy_sprites, shark, squid, boss_one, boss_two, bullets = load_game("map" + zone + ".txt")
+		elif (pygame.sprite.spritecollide(player, right_wall_sprites, False) and zone == "9"):
+			print("transition to next level")
+			zone = "10"
+			all_sprites, wall_sprites, player, rocks_sprites, left_wall_sprites, right_wall_sprites, top_wall_sprites, bottom_wall_sprites, store_wall, land, lava, sand_dollar_sprites, bone, coral, kelp, water, helpful_npc_sprites, treasure_sprites, key, gas_tank, wetsuit, fins, sub_hull, propeller, radar, enemy_sprites, shark, squid, boss_one, boss_two, bullets = load_game("map" + zone + ".txt")
 
 		# Health bar / menu bar
 		pygame.display.set_caption("Health: " + str(player.health) + "/" + str(player.max_health))
@@ -1141,10 +1152,6 @@ def main():
 							show_inventory = not show_inventory
 							pygame.time.wait(200)  # debounce
 
-		# Drawing
-		screen.fill(WHITE)
-		pygame.draw.rect(screen, BLUE, player.rect)
-		pygame.draw.rect(screen, GREEN, npc)
 
 #=======================================================================
 #				         Winning the Game
@@ -1154,11 +1161,10 @@ def main():
 			print("You Win!")
 			game_won = True
 				
-		screen.fill(WHITE)
 		all_sprites.draw(screen)
 		shooting_sprites.draw(screen)
 		
-		Air.draw(screen)
+		air_sprites.draw(screen)
 		if game_won == True:
 			text = font.render("Great Job on finding the treasure!", True, GOLD)
 			text_rect = text.get_rect(center = (WIDTH // 2, HEIGHT // 2))
