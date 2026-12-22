@@ -40,12 +40,12 @@ CORAL      = (214, 120, 155)
 #=======================================================================
 
 class Player(pygame.sprite.Sprite):
+	
 	def __init__(self, x, y):
 		super().__init__()
 		self.image = pygame.image.load("shark.png").convert_alpha()
 		self.image = pygame.transform.scale(self.image, (TILE_SIZE, TILE_SIZE))
 		self.rect = self.image.get_rect(topleft=(x, y))
-		
 		self.speed = 5
 		self.health = 90
 		self.max_health = 100
@@ -58,7 +58,7 @@ class Player(pygame.sprite.Sprite):
 		self.invincible_until = 0
 		self.iframe_duration = 1000
 		self.shoot_delay = 500
-
+	
 #-----------------------------------------------------------------------
 #  Here is the player's inventory which contains all of the items that 
 # they'll use in the game. These items will be bought at the store using
@@ -88,29 +88,6 @@ class Player(pygame.sprite.Sprite):
 				print("Used Gas Tank! Current Lung Capacity:", self.air_capacity)
 				del self.inventory[index]
 	
-	def update(self, walls):
-
-		keys = pygame.key.get_pressed()
-
-		old_x, old_y = self.rect.topleft
-		# Save the old position so we can undo
-		# movement if the player hits a wall.
-
-		#Horizontal movement
-		if keys[pygame.K_LEFT]:
-			self.rect.x -= self.speed
-		if keys[pygame.K_RIGHT]:
-			self.rect.x += self.speed
-
-		# Undo horizontal movement if blocked
-
-		#Vertical movement
-		if keys[pygame.K_UP]:
-			self.rect.y -= self.speed
-		if keys[pygame.K_DOWN]:
-			self.rect.y += self.speed
-		if self.invincible and pygame.time.get_ticks() >= self.invincible_until:
-			self.invincible = False
 
 	def takeDamage(self):
 		now = pygame.time.get_ticks()
@@ -133,31 +110,23 @@ class Player(pygame.sprite.Sprite):
 	def update(self, walls, left_wall, right_wall, top_wall, bottom_wall, rocks):
 
 		keys = pygame.key.get_pressed()
-
 		old_x, old_y = self.rect.topleft
-
-		#Horizontal movement
+		
 		if keys[pygame.K_LEFT]:
 			self.rect.x -= self.speed
 		if keys[pygame.K_RIGHT]:
 			self.rect.x += self.speed
-			
-		if pygame.sprite.spritecollide(self, walls, False):
-			self.rect.x = old_x
-			
-		if pygame.sprite.spritecollide(self, rocks, False):
-			self.rect.x = old_x
-			
-		#Vertical movement
 		if keys[pygame.K_UP]:
 			self.rect.y -= self.speed
 		if keys[pygame.K_DOWN]:
 			self.rect.y += self.speed
 			
 		if pygame.sprite.spritecollide(self, walls, False):
+			print(self.rect.topleft)
+			self.rect.x = old_x
 			self.rect.y = old_y
-			
 		if pygame.sprite.spritecollide(self, rocks, False):
+			self.rect.x = old_x
 			self.rect.y = old_y
 			
 		if self.invincible and pygame.time.get_ticks() >= self.invincible_until:
@@ -479,10 +448,25 @@ class Enemy(pygame.sprite.Sprite):
 	def update(self, walls, left_wall_sprites, right_wall_sprites, top_wall_sprites, bottom_wall_sprites, rock_sprites):
 		# Random movement
 		old_x, old_y = self.rect.topleft
-		if random.randint(0, 100) == 0:
+		if random.randint(0, 2) == 0:
 			self.rect.x += random.choice([-TILE_SIZE, TILE_SIZE, 0])
 			self.rect.y += random.choice([-TILE_SIZE, TILE_SIZE, 0])
 		if pygame.sprite.spritecollide(self, walls, False):
+			self.rect.x = old_x
+			self.rect.y = old_y
+		if pygame.sprite.spritecollide(self, left_wall_sprites, False):
+			self.rect.x = old_x
+			self.rect.y = old_y
+		if pygame.sprite.spritecollide(self, right_wall_sprites, False):
+			self.rect.x = old_x
+			self.rect.y = old_y
+		if pygame.sprite.spritecollide(self, top_wall_sprites, False):
+			self.rect.x = old_x
+			self.rect.y = old_y
+		if pygame.sprite.spritecollide(self, bottom_wall_sprites, False):
+			self.rect.x = old_x
+			self.rect.y = old_y
+		if pygame.sprite.spritecollide(self, rock_sprites, False):
 			self.rect.x = old_x
 			self.rect.y = old_y
 		
@@ -680,6 +664,7 @@ def load_game(game):
 	boss_one = None
 	boss_two = None
 	
+	
 	with open (game, "r") as file:
 		maze_level = [line.strip() for line in file]
 
@@ -707,7 +692,7 @@ def load_game(game):
 					rocks_sprites.add(rocks)
 				elif char == "L":
 					left_wall = LeftWall(x, y)
-					all_sprites.add(left_wall, layer = 0)
+					all_sprites.add(left_wall)
 					left_wall_sprites.add(left_wall)
 				elif char == "R":
 					right_wall = RightWall(x, y)
@@ -756,7 +741,7 @@ def load_game(game):
 					kelp_sprites.add(kelp)
 				elif char == "W":
 					water = Water(x, y)
-					all_sprites.add(water)
+					all_sprites.add(water, layer = 1)
 					water_sprites.add(water)
 
 				#These are the interactive elements in the game
@@ -883,15 +868,6 @@ def main():
 					player.rect.topleft = start_point.rect.topleft
 					game_won = False
 				keys = pygame.key.get_pressed()
-				if player.move:
-					if keys[pygame.K_LEFT]:
-						player.rect.x -= 1
-					if keys[pygame.K_RIGHT]:
-						player.rect.x += 1
-					if keys[pygame.K_UP]:
-						player.rect.y -= 1
-					if keys[pygame.K_DOWN]:
-						player.rect.y += 1
 
 #=======================================================================
 # 			This code below starts the dialogue for the npc
@@ -937,6 +913,7 @@ def main():
 		
 		if (pygame.sprite.spritecollide(player, top_wall_sprites, False) and zone == "4"):
 			print("transition to next level")
+			all_sprites, wall_sprites, player, rocks_sprites, left_wall_sprites, right_wall_sprites, top_wall_sprites, bottom_wall_sprites, store_wall, land, lava, sand_dollar_sprites, bone, coral, kelp, water, helpful_npc_sprites, treasure_sprites, key, gas_tank, wetsuit, fins, sub_hull, propeller, radar, enemy_sprites, shark, squid, boss_one, boss_two, bullets = load_game("map" + zone + ".txt")
 			zone = "1"
 			
 			all_sprites, wall_sprites, player, rocks_sprites, left_wall_sprites, right_wall_sprites, top_wall_sprites, bottom_wall_sprites, store_wall, land, lava, sand_dollar_sprites, bone, coral, kelp, water, helpful_npc_sprites, treasure_sprites, key, gas_tank, wetsuit, fins, sub_hull, propeller, radar, enemy_sprites, shark, squid, boss_one, boss_two, bullets = load_game("map" + zone + ".txt")
